@@ -540,6 +540,32 @@ def health(req):
     })
 
 
+@http_route(route="health/index", methods=["GET"])
+def health_index(req):
+    """The same index_contents as /health, as a page to open in a browser: tables of domains and tags."""
+    import html
+    c = _index_contents()
+    if not c:
+        body = "<p>This instance has not loaded the index yet. Reload in a minute.</p>"
+    elif c.get("error"):
+        body = f"<p>Could not read the index: {html.escape(c['error'])}</p>"
+    else:
+        total = max(1, int(c["chunks"]))
+        rows = lambda items, key, extra="": "".join(
+            f"<tr><td>{html.escape(str(i[key]))}</td>" + (f"<td class=n>{i['pages']:,}</td>" if extra else "")
+            + f"<td class=n>{i['chunks']:,}</td><td class=n>{100 * i['chunks'] / total:.1f}%</td></tr>" for i in items)
+        body = (f"<p>{c['chunks']:,} chunks on {c['pages']:,} pages; {c['untagged_chunks']:,} untagged "
+                f"({100 * c['untagged_chunks'] / total:.1f}%); {c['tag_count']:,} tags. "
+                f"Figures are from the instance that answered ({html.escape(str(process_info()['instance'])[:12])}).</p>"
+                f"<h2>Domains</h2><table><tr><th>Domain<th>Pages<th>Chunks<th>Share</tr>{rows(c['domains'], 'domain', 'p')}</table>"
+                f"<h2>Top tags</h2><table><tr><th>Tag<th>Chunks<th>Share</tr>{rows(c['tags'], 'tag')}</table>"
+                "<p>A chunk can carry several tags, so tag shares add up to more than 100%.</p>")
+    page = ("<!doctype html><meta charset=utf-8><title>Websearch index</title>"
+            "<style>body{font:14px system-ui;margin:2rem}table{border-collapse:collapse}td,th{padding:3px 12px;border-bottom:1px solid #ddd;text-align:left}"
+            ".n{text-align:right}</style><h1>Websearch index</h1>" + body)
+    return func.HttpResponse(page, status_code=200, mimetype="text/html")
+
+
 @http_route(route="search", methods=["GET"])
 @gated
 def search_get(req):

@@ -62,6 +62,8 @@ def test_health_lists_what_the_index_holds():
                                   {"domain": "www.themuse.com", "chunks": 2, "pages": 1}]
         assert fa._index_contents() is out             # cached until the index is replaced
         assert _health()["index_contents"]["chunks"] == 5
+        page = fa.health_index._function._func(func.HttpRequest("GET", "/api/health/index", headers={}, body=b"")).get_body().decode()
+        assert "www.themuse.com" in page and "<table>" in page
         local._index = SimpleNamespace(**{**index.__dict__, "n": 6})
         assert fa._index_contents()["chunks"] == 6
     finally:
