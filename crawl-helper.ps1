@@ -455,6 +455,20 @@ function Show-CrawlTags([string]$Domain, [string]$Tag, [string]$Url, [int]$Top =
     }
 }
 
+function Show-IndexContents([int]$Top = 15) {
+    # What the index holds, read from /api/health (index_contents): chunks and pages per domain, then the top tags.
+    # It is the loaded index of whichever instance answers, so it costs no table scan.
+    $h = Call GET "/api/health"
+    $c = if ($h) { $h.index_contents } else { $null }
+    if (-not $c) { Write-Warning "No index_contents in /api/health. Is the app deployed with it, and has this instance loaded the index?"; return }
+    if ($c.error) { Write-Warning "index_contents failed: $($c.error)"; return }
+    $total = [int]$c.chunks
+    Write-Host ("Index: {0:N0} chunks on {1:N0} pages, {2:N0} untagged ({3:N1}%), {4} tags" -f $total, [int]$c.pages, [int]$c.untagged_chunks, $(if ($total) { 100 * [int]$c.untagged_chunks / $total } else { 0 }), $c.tag_count)
+    @($c.domains) | ForEach-Object { [pscustomobject]@{ Domain = $_.domain; Pages = $_.pages; Chunks = $_.chunks; Share = (Format-Bar $_.chunks $total 12) } } | Format-Table -AutoSize | Out-Host
+    @($c.tags) | Select-Object -First $Top | ForEach-Object { [pscustomobject]@{ Tag = $_.tag; Chunks = $_.chunks; Share = (Format-Bar $_.chunks $total 12) } } | Format-Table -AutoSize | Out-Host
+    Write-Host "A chunk can carry several tags, so the tag counts add up to more than the chunk total. All tags and the pages behind one: Show-CrawlTags"
+}
+
 function Start-Crawl([string]$Domain, [switch]$Wait) {
     if (-not $Domain) { Write-Warning "Give the full domain, e.g. Start-Crawl www.themuse.com"; return }
     $r = Call POST "/api/crawl" @{ domains = @($Domain) }
@@ -790,4 +804,4 @@ function Watch-Websearch([int]$Every = 10, [int]$Polls = 0, [int]$InstanceMb = 2
     }
 }
 
-Write-Host "Loaded. Try: Show-Crawl | Show-CrawlHours | Show-CrawlTags | Wait-Crawl muse | Show-CrawlPages muse | Start-Crawl <domain> -Wait | Resume-Crawl <domain> | Show-LocalIndex -Count | Start-LocalBackfill -Follow | Seed-EmbedCache | Watch-Websearch"
+Write-Host "Loaded. Try: Show-Crawl | Show-CrawlHours | Show-CrawlTags | Show-IndexContents | Wait-Crawl muse | Show-CrawlPages muse | Start-Crawl <domain> -Wait | Resume-Crawl <domain> | Show-LocalIndex -Count | Start-LocalBackfill -Follow | Seed-EmbedCache | Watch-Websearch"

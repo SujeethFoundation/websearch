@@ -504,6 +504,15 @@ def index_available():
     return bool(searcher.local.enabled)
 
 
+def _index_contents():
+    """What the loaded index holds (chunks and pages per domain, chunks per tag), for /health. None until this instance
+    has loaded the index; a failure here never fails the health check."""
+    try:
+        return searcher.local.contents()
+    except Exception as exc:
+        return {"error": f"{type(exc).__name__}: {exc}"[:200]}
+
+
 @http_route(route="health", methods=["GET"])
 def health(req):
     return response({
@@ -523,6 +532,7 @@ def health(req):
         "max_crawl_depth": settings.max_crawl_depth,
         "search_mode": "local_hybrid" if index_available() and settings.embedding_configured else "not_configured",
         "local_index": searcher.local.describe(),
+        "index_contents": _index_contents(),
         "embed_cache": _embed_cache_stats(),
         "process": process_info(),
         "query_cache": query_cache_stats(),
