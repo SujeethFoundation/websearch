@@ -1442,6 +1442,7 @@ class LocalIndexManager:
         self._ontology = None
         self._text_skip = frozenset()
         self._index = None
+        self._contents = None
         self._version = None
         self._loaded_at = float("-inf")
         self._last_check = float("-inf")
@@ -1760,6 +1761,40 @@ class LocalIndexManager:
             self.stats["search_ms_total"] += search_ms
             if keyword_only:
                 self.stats["keyword_only"] += 1
+
+    def contents(self, top_tags=30):
+        """What the loaded index holds, for /health: chunks and pages per domain, chunks per ontology tag and the untagged
+        chunks. Read from this instance's in-memory index only (it never loads or scans the table), and kept until the
+        index is replaced, so a health poll costs nothing after the first."""
+        index = self._index
+        if index is None:
+            return None
+        cached = self._contents
+        if cached is not None and cached[0] is index and cached[1] == top_tags:
+            return cached[2]
+        tags, untagged = {}, 0
+        for concepts in index.concepts:
+            if not concepts:
+                untagged += 1
+            for c in concepts:
+                tags[c] = tags.get(c, 0) + 1
+        domains = []
+        for code, name in enumerate(index.domain_names):
+            mask = index.domain_codes == code
+            domains.append({"domain": name, "chunks": int(mask.sum()),
+                            "pages": int(len(set(index.page_codes[mask].tolist())))})
+        domains.sort(key=lambda d: (-d["chunks"], d["domain"]))
+        ranked = sorted(tags.items(), key=lambda kv: (-kv[1], kv[0]))
+        out = {
+            "chunks": int(index.n),
+            "pages": len(index.pages),
+            "untagged_chunks": untagged,
+            "tag_count": len(tags),
+            "tags": [{"tag": k, "chunks": v} for k, v in ranked[:max(1, int(top_tags))]],
+            "domains": domains,
+        }
+        self._contents = (index, top_tags, out)
+        return out
 
     def describe(self):
         index = self._index

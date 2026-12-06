@@ -1,5 +1,7 @@
 # Web search changelog
 
+- `/api/health` now has `index_contents`: chunks and pages per domain, the top 30 tags, the number of tags and the untagged chunks, read from the index this instance has loaded (no table scan, kept until the index reloads, `null` until it has loaded). `/api/health/index` shows the same as a page to open in a browser (domains and tags as tables), so no helper script is needed.
+
 - Three memory cuts to the index (snapshot format 3: the first deploy rebuilds the snapshot once):
   - Keyword postings hold each chunk number in 3 bytes instead of 4 (`post_docs` is an (m, 3) uint8 array, decoded per word when a search reads its list): 45 MB instead of 60 MB at 15.1M postings, with room for 16.7 million chunks.
   - Chunk text is kept compressed in memory (`LOCAL_INDEX_TEXT_COMPRESS`, default on): per-chunk zlib took technical prose to 52 to 64% of its size, and a chunk unpacks in about 10 microseconds.
