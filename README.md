@@ -2,23 +2,10 @@
 
 Azure Functions app (Python v2) that crawls ontology-approved websites, stores the text in Blob Storage, indexes it in a Table Storage table, and serves ontology-gated hybrid search (keywords and vectors) from memory to the MCP server and other clients.
 
-## Platform architecture
+## Documentation
 
-The Sujeeth Foundation helps college students network into their first job through Career Circles, a six-week mentorship program. Students, mentors and partners use two front ends, the static site at sujeeth.org and a Power Pages portal, both on one Dataverse environment. Azure Function apps add chat, knowledge search, payments, short links and texting. The Dataverse side (Base Camp, circles, book requests, surveys, credentials, the Career Ascent course) ships as Dataverse solutions and has no repo.
-
-| Repo (README) | Role |
-|---|---|
-| [`sujeethfoundation.github.io`](https://github.com/SujeethFoundation/sujeethfoundation.github.io/blob/main/README.md) | Website at sujeeth.org, wiki, Discussions, course player and Power Pages CSS |
-| [`chat`](https://github.com/SujeethFoundation/chat/blob/main/README.md) | Chat API behind the site's assistant widget |
-| [`mcp`](https://github.com/SujeethFoundation/mcp/blob/main/README.md) | MCP server (Career Compass) that AI assistants use to search Foundation knowledge |
-| [`ontology`](https://github.com/SujeethFoundation/ontology/blob/main/README.md) | Concept graph and governance: concepts, approved domains, Feelings API |
-| [`websearch`](https://github.com/SujeethFoundation/websearch/blob/main/README.md) | Crawler and hybrid search over ontology-approved websites |
-| [`wikisearch`](https://github.com/SujeethFoundation/wikisearch/blob/main/README.md) | Keyword search over the GitHub wiki |
-| [`payments`](https://github.com/SujeethFoundation/payments/blob/main/README.md) | PayPal checkout and webhook for online courses |
-| [`shortener`](https://github.com/SujeethFoundation/shortener/blob/main/README.md) | Link shortener for go.sujeeth.org |
-| [`acs-sms-bot`](https://github.com/SujeethFoundation/acs-sms-bot/blob/main/readme.md) | Texting through Azure Communication Services |
-
-Architecture docs, in the website repo's `architecture/` folder: [platform architecture](https://github.com/SujeethFoundation/sujeethfoundation.github.io/blob/main/architecture/platform-architecture.md) (repos, Azure apps, how they connect), [data model and portal](https://github.com/SujeethFoundation/sujeethfoundation.github.io/blob/main/architecture/platform-data-model-and-portal.md) (Dataverse tables, solutions, Power Pages) and [business architecture](https://github.com/SujeethFoundation/sujeethfoundation.github.io/blob/main/architecture/business-architecture.md) (vision, assumptions, tests). This block is the same in every repo's README; the canonical copy is in the platform architecture doc.
+This repo follows the [Sujeeth Foundation documentation standard](https://github.com/SujeethFoundation/sujeethfoundation.github.io/blob/main/docs/github.md).
+The platform map is in the [platform architecture doc](https://github.com/SujeethFoundation/sujeethfoundation.github.io/blob/main/docs/platform-architecture.md).
 
 **This repo:** called by the `mcp` server and its admin scripts. It reads the ontology's crawl and search manifests to decide what to crawl and search.
 
@@ -109,6 +96,14 @@ Set these under **Function App → Settings → Environment variables**. Keep se
 | `AzureFunctionsJobHost__extensions__queues__batchSize`, `AzureFunctionsJobHost__extensions__queues__newBatchThreshold` | `1`, `0` (the values in `host.json`) | How many crawl pages one instance works on at once: up to `batchSize` plus `newBatchThreshold` (`batchSize` is at most 32). The total at once is that times the number of running instances, which is set in Azure. An app setting with this name overrides `host.json` without a redeploy; changing it restarts the app |
 | `ONTOLOGY_API_URL`, `ONTOLOGY_FUNCTION_KEY` | none | Ontology app. The concept resolver reads its slim catalog (`/api/ontology/catalog`); the crawl and search manifests and domain approval come from their own routes |
 | `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_EMBEDDING_DEPLOYMENT`, `AZURE_OPENAI_API_VERSION`, `AZURE_OPENAI_EMBEDDING_DIMENSIONS` | `sf-embeddings`, `v1`, `1536` | Embeddings |
+| `CRAWL_JOBS_TABLE`, `CRAWL_PAGES_TABLE`, `CRAWL_MANIFEST_TABLE` | `WebCrawlJobs`, `WebCrawlPages`, `WebCrawlManifest` | Crawl tables |
+| `CRAWLER_USER_AGENT` | `SujeethFoundationKnowledgeCrawler/0.7` | User agent the crawler sends |
+| `CRAWL_EXTENSIONS` | `.html,.htm,.pdf,.docx` | File types the crawler fetches |
+| `MAX_HTML_BYTES`, `MAX_DOC_BYTES` | `1500000`, `MAX_PAGE_BYTES` | Largest HTML page and document read. Both are capped at `MAX_PAGE_BYTES` |
+| `MAX_CHUNKS_PER_PAGE` | `400` | Chunks kept per page. `0` means no limit |
+| `CHUNK_GROUP_SIZE` | `50` | Size of each group of chunks a page is split into |
+| `MAX_QUERY_CONCEPTS` | `5` | Most ontology concepts used for one query |
+| `LOCAL_DATA_DIR` | `data` | Folder for local files |
 | `MAX_PAGES_PER_DOMAIN` | `10000` | Page cap per domain, the same for every domain. It caps a crawl job's total pages and the page URLs collected from sitemaps. A job keeps the limit it was started with, so after changing this, start a new crawl |
 | `MAX_CRAWL_DEPTH` | `5` | Link depth |
 | `CHUNK_CHARS`, `MIN_TEXT_CHARS`, `MAX_PAGE_BYTES`, `REQUEST_TIMEOUT_SECONDS`, `CRAWL_DELAY_SECONDS` | `1800`, `80`, `5000000`, `20`, `0.5` | Extraction and politeness |
@@ -375,6 +370,10 @@ Watch `process_memory_mb` in `/api/health` and `Watch-Websearch -InstanceMb 512`
 - **Logging.** The Azure SDKs are set to log warnings and errors only. At INFO they write two multi-line records for every storage or table call (each blob read shows up as an HTTP 206 range request), which floods the logs and inflates the Log Analytics bill. The app's own messages (`Purge batch …`, `Index batch …`, `Index table busy …`) are still logged.
 - **Queue messages are at-least-once.** Writes use deterministic IDs.
 
+## Run locally
+
+Install Python 3.13 and Azure Functions Core Tools. Copy `local.settings.example.json` to `local.settings.json` and fill in the settings above (names only are in the example). Run `pip install -r requirements.txt`, then `func start`. The tests need no Azure resources; see Tests.
+
 ## Setup for scripts
 
 ```powershell
@@ -448,3 +447,14 @@ then set the variable to its connection string); the file's header has the exact
 - Re-tag runs read every blob, and so does `GET /api/index-status?count_blobs=true`; avoid calling either in a loop.
 
 Release history and the notes for upgrading from Azure AI Search are in [CHANGELOG.md](CHANGELOG.md).
+
+## Seams
+
+Every connection this repo has with another part of the platform. The standard keeps the cross-repo table.
+
+| Direction | Other side | How | Contract lives in |
+|---|---|---|---|
+| Called by | `mcp` and the admin scripts | Search and crawl endpoints, function key | Endpoints |
+| Calls | `ontology` | Crawl and search manifests, domain approval, slim catalog for the concept resolver | Settings (`ONTOLOGY_API_URL`) |
+| Calls | Azure OpenAI embeddings (`sf-embeddings`, 1,536 dimensions) | Embeds chunks and queries | Settings |
+| Stores | Blob, Table and Queue storage | Chunks, index and the crawl queue `web-crawl-pages` | Settings; Search (Table Storage) |
